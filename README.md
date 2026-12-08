@@ -1,42 +1,42 @@
-# distributor_flutter (Velopack FFI & Desktop Plugin)
+# distributor_flutter
 
-Standalone Dart FFI bindings (`ffigen`) and Flutter Desktop integration plugin for the official **Velopack C API** (`velopack_libc`, pinned in [`VELOPACK_SDK.json`](VELOPACK_SDK.json)).
+Standalone Flutter desktop plugin for app distribution and auto-updates powered by the official **Velopack C API** (`velopack_libc`, pinned in [`VELOPACK_SDK.json`](VELOPACK_SDK.json)) via Dart FFI (`ffigen`) and Dart Native Assets (`hook/build.dart`).
 
-Structured identically to `mc`:
+## Features
 
-- **`bindings/dart` (`velopack_ffi`)** — Pure Dart package with official `@ffi.Native` bindings (`ffigen`) and a Dart Native Assets build hook (`hook/build.dart`) that automatically downloads, SHA-256 verifies, caches, and bundles `velopack_libc` for Linux (`x64`/`arm64`), Windows (`x64`/`arm64`/`x86`), and macOS (`arm64`/`x64`). Emits zero assets on Android, iOS, and Web.
-- **`integrations/flutter` (`velopack_desktop`)** — Flutter desktop plugin (`linux`, `windows`, `macos`) that depends on and re-exports `velopack_ffi`, and automatically invokes `vpkc_app_run(NULL)` before GUI startup (`main()` / `wWinMain()` / `NSApplicationMain`) without modifying the host app's `CMakeLists.txt`, Xcode project, or native `main` files.
-
-Normal developer machines do **not** require `.NET SDK` or `vpk` CLI.
+- **Single Flutter package (`distributor_flutter`)**: One dependency provides both Dart FFI bindings (`package:distributor_flutter/distributor_flutter.dart`) and automatic desktop native startup hooks.
+- **Dart Native Assets build hook (`hook/build.dart`)**: Automatically downloads, SHA-256 verifies, caches, and bundles official prebuilt `velopack_libc` for Linux (`x64`/`arm64`), Windows (`x64`/`arm64`/`x86`), and macOS (`arm64`/`x64`). Emits zero assets on Android, iOS, and Web.
+- **Automatic pre-GUI startup hooks (`linux/`, `windows/`, `macos/`)**: Automatically invokes `vpkc_app_run(NULL)` before `main()` / `wWinMain()` / `NSApplicationMain` without editing the host app's `CMakeLists.txt`, Xcode project, or native entrypoints.
+- **Zero extra dev toolchain**: Normal Flutter developer machines do **not** require `.NET SDK` or `vpk` CLI.
 
 ## Usage
 
-### Flutter Desktop App (matching `mc` + `mc_flutter`)
+Add a single Git dependency in your Flutter app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  velopack_ffi:
-    path: ../../distributor_flutter/bindings/dart
-  velopack_desktop:
-    path: ../../distributor_flutter/integrations/flutter
+  distributor_flutter:
+    git:
+      url: https://github.com/vantu03/distributor_flutter.git
+      ref: <commit-or-tag>
 ```
 
-(Or declare only `velopack_desktop` and import `package:velopack_desktop/velopack_desktop.dart`, which re-exports `package:velopack_ffi/velopack_ffi.dart`.)
+Import and use:
 
-### Pure Dart CLI App
+```dart
+import 'package:distributor_flutter/distributor_flutter.dart';
 
-Depend only on `bindings/dart` (`velopack_ffi`), call `runVelopackAppHook()` at the start of `main()`, and use `VelopackClient`.
+final client = VelopackClient(
+  source: VelopackUpdateSource.parse('https://github.com/owner/releases-repo'),
+);
+final status = await client.inspect();
+```
 
 ## Testing & Regenerating Bindings
 
 ```bash
-cd bindings/dart
-dart pub get
-dart run ffigen --config ffigen.yaml
-dart analyze
-dart test
-
-cd ../../integrations/flutter
 flutter pub get
+dart run ffigen --config ffigen.yaml
 flutter analyze
+flutter test
 ```

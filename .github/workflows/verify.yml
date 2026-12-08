@@ -1,4 +1,4 @@
-name: Verify velopack_ffi & velopack_desktop
+name: Verify distributor_flutter
 
 # Manual-only cross-platform verification workflow.
 on:
@@ -43,7 +43,7 @@ jobs:
             runner: macos-15-intel
             arch: x64
     steps:
-      - name: Checkout velopack_ffi
+      - name: Checkout distributor_flutter
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
@@ -56,19 +56,10 @@ jobs:
           architecture: ${{ matrix.arch }}
           cache: true
 
-      - name: Analyze and test bindings/dart (velopack_ffi + hook/build.dart)
+      - name: Analyze and test distributor_flutter (FFI + hook/build.dart)
         shell: bash
         run: |
           set -euo pipefail
-          cd bindings/dart
-          dart pub get
-          dart analyze
-          dart test --reporter=expanded
-
-      - name: Analyze integrations/flutter (velopack_desktop)
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd integrations/flutter
           flutter pub get
           flutter analyze
+          flutter test --reporter=expanded
