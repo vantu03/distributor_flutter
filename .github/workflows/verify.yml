@@ -1,0 +1,74 @@
+name: Verify velopack_ffi & velopack_desktop
+
+# Manual-only cross-platform verification workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag, or commit SHA to verify
+        type: string
+        default: ""
+      flutter_version:
+        description: Flutter SDK version
+        type: string
+        default: "3.50.1"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+            arch: x64
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+          - target: windows-x64
+            runner: windows-2025
+            arch: x64
+          - target: windows-arm64
+            runner: windows-11-arm
+            arch: arm64
+          - target: macos-arm64
+            runner: macos-15
+            arch: arm64
+          - target: macos-x64
+            runner: macos-15-intel
+            arch: x64
+    steps:
+      - name: Checkout velopack_ffi
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Flutter & Dart SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter_version }}
+          channel: stable
+          architecture: ${{ matrix.arch }}
+          cache: true
+
+      - name: Analyze and test bindings/dart (velopack_ffi + hook/build.dart)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd bindings/dart
+          dart pub get
+          dart analyze
+          dart test --reporter=expanded
+
+      - name: Analyze integrations/flutter (velopack_desktop)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd integrations/flutter
+          flutter pub get
+          flutter analyze

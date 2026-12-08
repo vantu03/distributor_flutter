@@ -1,0 +1,13 @@
+# Dart / Flutter tooling
+.dart_tool/
+.packages
+build/
+pubspec.lock
+
+# Downloaded official Velopack C SDK cache (auto-restored by hook/build.dart)
+sdk/
+
+# OS & editor artifacts
+.DS_Store
+*.swp
+*.log
