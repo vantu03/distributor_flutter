@@ -73,21 +73,26 @@ Future<void> main(List<String> args) async {
     final stagedFile = File(p.join(stageDir.path, stagedFileName));
 
     final tempStaged = File('${stagedFile.path}.tmp.$pid');
-    upstreamLib.copySync(tempStaged.path);
-    tempStaged.renameSync(stagedFile.path);
-
-    if (targetOS == OS.macOS && Platform.isMacOS) {
-      await _runProcess('/usr/bin/install_name_tool', [
-        '-id',
-        '@rpath/$stagedFileName',
-        stagedFile.path,
-      ]);
-      await _runProcess('/usr/bin/codesign', [
-        '--force',
-        '--sign',
-        '-',
-        stagedFile.path,
-      ]);
+    try {
+      if (targetOS == OS.macOS && Platform.isMacOS) {
+        // Official Velopack ships a universal (arm64 + x86_64) macOS dylib,
+        // while Dart Native Assets hooks run once per architecture and require
+        // a thin Mach-O binary matching targetArchitecture.
+        await _stageThinMacOsDylib(
+          source: upstreamLib,
+          destination: tempStaged,
+          targetArch: code.targetArchitecture,
+          stagedFileName: stagedFileName,
+        );
+      } else {
+        upstreamLib.copySync(tempStaged.path);
+      }
+      tempStaged.renameSync(stagedFile.path);
+    } catch (_) {
+      if (tempStaged.existsSync()) {
+        tempStaged.deleteSync();
+      }
+      rethrow;
     }
 
     output.assets.code.add(
@@ -235,6 +240,65 @@ Future<void> _downloadAndExtractSdk({
   } finally {
     client.close(force: true);
   }
+}
+
+Future<void> _stageThinMacOsDylib({
+  required File source,
+  required File destination,
+  required Architecture targetArch,
+  required String stagedFileName,
+}) async {
+  final osxArch = switch (targetArch) {
+    Architecture.arm64 => 'arm64',
+    Architecture.x64 => 'x86_64',
+    _ => throw UnsupportedError(
+      'Unsupported macOS architecture for Velopack: $targetArch',
+    ),
+  };
+
+  final archsRes = await Process.run('/usr/bin/lipo', ['-archs', source.path]);
+  if (archsRes.exitCode != 0) {
+    throw StateError(
+      '/usr/bin/lipo -archs ${source.path} failed '
+      '(exit ${archsRes.exitCode}): ${archsRes.stderr}',
+    );
+  }
+  final archs = (archsRes.stdout as String)
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .toList();
+  if (!archs.contains(osxArch)) {
+    throw StateError(
+      'Velopack macOS binary ${source.path} does not contain '
+      'architecture $osxArch (available: ${archs.join(', ')}).',
+    );
+  }
+
+  if (archs.length > 1) {
+    await _runProcess('/usr/bin/lipo', [
+      '-thin',
+      osxArch,
+      source.path,
+      '-output',
+      destination.path,
+    ]);
+  } else {
+    source.copySync(destination.path);
+  }
+
+  await _runProcess('/bin/chmod', ['755', destination.path]);
+  await _runProcess('/usr/bin/install_name_tool', [
+    '-id',
+    '@rpath/$stagedFileName',
+    destination.path,
+  ]);
+  await _runProcess('/usr/bin/codesign', [
+    '--force',
+    '--sign',
+    '-',
+    destination.path,
+  ]);
 }
 
 Future<void> _runProcess(String executable, List<String> arguments) async {
