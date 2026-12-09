@@ -1,14 +1,15 @@
 name: distributor_flutter
 description: >-
-  Velopack auto-updates for Flutter desktop apps on Windows, macOS, and Linux,
-  with a bundled native library and support for GitHub, HTTP, and local feeds.
-version: 0.3.1
+  Desktop Velopack auto-updates (Windows, macOS, Linux) and cross-platform
+  distribution for App Store, Google Play, and external release feeds.
+version: 0.4.0
 homepage: https://github.com/vantu03/distributor_flutter
 repository: https://github.com/vantu03/distributor_flutter
 issue_tracker: https://github.com/vantu03/distributor_flutter/issues
 topics:
   - auto-update
   - desktop
+  - distribution
   - ffi
   - velopack
 
@@ -18,6 +19,8 @@ environment:
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_web_plugins:
     sdk: flutter
   archive: '>=3.6.1 <5.0.0'
   code_assets: ^2.2.0
@@ -35,9 +38,16 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        dartPluginClass: DistributorFlutterDartPlugin
+      ios:
+        dartPluginClass: DistributorFlutterDartPlugin
       linux:
         pluginClass: DistributorFlutterPlugin
       macos:
         pluginClass: DistributorFlutterPlugin
+      web:
+        pluginClass: DistributorFlutterWeb
+        fileName: src/distributor_flutter_web.dart
       windows:
         pluginClass: DistributorFlutterPluginCApi

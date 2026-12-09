@@ -1,27 +1,72 @@
-# Release distributor_flutter
+# Releasing `distributor_flutter`
 
-Run `flutter pub publish --dry-run` from a clean checkout after the Verify
-workflow passes. The initial release is `0.3.1`. A package owner must publish
-it once with `flutter pub publish` and complete the Google sign-in requested
-by the CLI.
+`distributor_flutter` is published manually to pub.dev using the Dart SDK CLI.
+GitHub is used strictly for source control, commit history, and version tags
+(no GitHub Actions, OIDC, or automated pub.dev publishing workflows).
 
-After publication, open the [pub.dev Admin tab](https://pub.dev/packages/distributor_flutter/admin)
-with the same Google account or an authorized publisher admin. Under
-**Automated publishing**, choose **Enable publishing from GitHub Actions**.
-Enter `vantu03/distributor_flutter` as the repository and `v{{version}}` as
-the tag pattern, then save. GitHub Actions uses OIDC for authentication.
+## 1. Pre-release Checklist
 
-For subsequent releases, update the version in `pubspec.yaml` and the macOS
-podspec, update the changelog, and merge to `main`. Create the GitHub Release
-with a new tag matching that version, such as `v0.3.2`. GitHub Actions checks
-the tag, verifies each desktop target, and then publishes the package. A tag
-that is already listed on pub.dev fails the release check. See the
-[automated publishing documentation](https://dart.dev/tools/pub/automated-publishing).
+1. Confirm `pubspec.yaml` and `macos/distributor_flutter.podspec` carry the exact
+   target version (for example `0.4.0`).
+2. Confirm `CHANGELOG.md` documents the release under the matching version
+   heading, and `README.md` matches the public API.
+3. Run formatting, analysis, unit/FFI tests, example checks, and `pana` from a
+   clean checkout:
 
-For a consumer currently pinned to a Git commit, wait for the hosted version
-to be available. Install it in a clean sample with
-`flutter pub add distributor_flutter:^0.3.1` and verify that the desktop
-bundle loads the Velopack library. Then replace the consumer's Git dependency
-with the hosted version, resolve dependencies again, and run its desktop
-build and installer pipeline. Verify an installed app can check, download,
-and apply a subsequent release before changing production distribution.
+```sh
+flutter pub get
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test --reporter=expanded
+
+cd example
+flutter pub get
+flutter analyze
+flutter test --reporter=expanded
+flutter build linux --debug
+cd ..
+
+export FLUTTER_ROOT="$HOME/snap/flutter/common/flutter"
+"$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart" pub global run pana --flutter-sdk "$FLUTTER_ROOT" --no-warning .
+```
+
+## 2. Dry-Run Package Validation
+
+Use the Dart binary bundled with Flutter directly (avoiding interactive prompt
+hangs that can occur with `flutter pub publish`):
+
+```sh
+export FLUTTER_ROOT="$HOME/snap/flutter/common/flutter"
+"$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart" pub publish --dry-run
+```
+
+Verify zero warnings and confirm the file list excludes build outputs, IDE
+files, and `RELEASING.md`.
+
+## 3. Commit and Tag on GitHub
+
+```sh
+git status
+git add -A
+git commit -m "chore: release distributor_flutter 0.4.0"
+git tag v0.4.0
+git push origin main --tags
+```
+
+## 4. Publish to pub.dev
+
+Run the manual publish command and confirm interactively when prompted:
+
+```sh
+export FLUTTER_ROOT="$HOME/snap/flutter/common/flutter"
+"$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart" pub publish
+```
+
+## 5. Post-Publish Verification
+
+After the new version is live on pub.dev:
+
+1. Add `distributor_flutter: ^0.4.0` to a clean consumer project and verify
+   `flutter pub get`, `flutter analyze`, and desktop bundling.
+2. Update consuming applications (such as MiniCut) to the hosted version and
+   run their verification suite.
