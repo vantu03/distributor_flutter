@@ -12,6 +12,8 @@ pubspec_overrides.yaml
 sdk/
 
 # OS & editor artifacts
+.idea/
+*.iml
 .DS_Store
 *.swp
 *.log
