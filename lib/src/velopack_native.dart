@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Van Tu
+// SPDX-License-Identifier: MIT
+
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:isolate';
@@ -20,29 +23,29 @@ void runVelopackAppHook() {
   c.vpkc_app_run(ffi.nullptr);
 }
 
+/// Inspects a Velopack installation and manages updates from a release feed.
 class VelopackClient {
-  const VelopackClient({
-    required this.source,
-    this.options,
-    this.locator,
-  });
+  /// Creates a client for the given feed and optional installation settings.
+  const VelopackClient({required this.source, this.options, this.locator});
 
+  /// The release feed used for checks and downloads.
   final VelopackUpdateSource source;
+
+  /// Overrides for the native update manager.
   final VelopackUpdateOptions? options;
+
+  /// An explicit installation layout, when automatic discovery is unsuitable.
   final VelopackLocatorConfig? locator;
 
-  Future<VelopackInstallationStatus> inspect() => _runInspectInIsolate(
-    source: source,
-    options: options,
-    locator: locator,
-  );
+  /// Reports whether Velopack is available and detects the current installation.
+  Future<VelopackInstallationStatus> inspect() =>
+      _runInspectInIsolate(source: source, options: options, locator: locator);
 
-  Future<VelopackUpdateCheckResult> checkForUpdates() => _runCheckInIsolate(
-    source: source,
-    options: options,
-    locator: locator,
-  );
+  /// Checks the configured feed for an update to the current installation.
+  Future<VelopackUpdateCheckResult> checkForUpdates() =>
+      _runCheckInIsolate(source: source, options: options, locator: locator);
 
+  /// Downloads the selected update and optionally reports progress from 0 to 100.
   Future<void> downloadUpdates(
     VelopackUpdateInfo updateInfo, {
     void Function(int progress)? onProgress,
@@ -73,6 +76,7 @@ class VelopackClient {
     }
   }
 
+  /// Schedules the downloaded asset to be installed after the current process exits.
   Future<void> waitExitThenApplyUpdates(
     VelopackAsset asset, {
     bool silent = false,
@@ -158,7 +162,8 @@ VelopackInstallationStatus _inspectSync({
 }) {
   if (!_isDesktopHost) {
     return const VelopackInstallationStatus.unsupported(
-      reason: 'Velopack is only supported on Linux, Windows, and macOS desktop.',
+      reason:
+          'Velopack is only supported on Linux, Windows, and macOS desktop.',
     );
   }
 
@@ -279,8 +284,8 @@ void _downloadUpdatesSync({
           ? ffi.nullptr
                 .cast<ffi.NativeFunction<c.vpkc_progress_callback_tFunction>>()
           : ffi.Pointer<
-                  ffi.NativeFunction<c.vpkc_progress_callback_tFunction>
-                >.fromAddress(progressCallbackAddress);
+              ffi.NativeFunction<c.vpkc_progress_callback_tFunction>
+            >.fromAddress(progressCallbackAddress);
       final ok = c.vpkc_download_updates(
         manager,
         cUpdate,
@@ -458,9 +463,7 @@ ffi.Pointer<c.vpkc_locator_config_t> _allocLocatorConfig(
   VelopackLocatorConfig locator,
 ) {
   final ptr = arena<c.vpkc_locator_config_t>();
-  ptr.ref.RootAppDir = locator.rootAppDir
-      .toNativeUtf8(allocator: arena)
-      .cast();
+  ptr.ref.RootAppDir = locator.rootAppDir.toNativeUtf8(allocator: arena).cast();
   ptr.ref.UpdateExePath = locator.updateExePath
       .toNativeUtf8(allocator: arena)
       .cast();

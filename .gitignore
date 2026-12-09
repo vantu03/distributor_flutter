@@ -1,8 +1,12 @@
 # Dart / Flutter tooling
 .dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
 .packages
 build/
+coverage/
 pubspec.lock
+pubspec_overrides.yaml
 
 # Downloaded official Velopack C SDK cache (auto-restored by hook/build.dart)
 sdk/

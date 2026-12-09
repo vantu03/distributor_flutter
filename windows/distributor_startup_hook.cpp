@@ -20,20 +20,23 @@ bool IsAutoHookDisabled() {
 
 HMODULE LoadVelopackDll() {
   wchar_t exe_path[MAX_PATH * 4];
+  const auto capacity =
+      static_cast<DWORD>(sizeof(exe_path) / sizeof(exe_path[0]));
   const DWORD written = GetModuleFileNameW(
-      nullptr, exe_path, static_cast<DWORD>(sizeof(exe_path) / sizeof(wchar_t)));
-  if (written > 0) {
-    std::wstring dir(exe_path, written);
-    const auto sep = dir.find_last_of(L"\\/");
-    if (sep != std::wstring::npos) {
-      dir.resize(sep + 1);
-      const std::wstring candidate = dir + L"velopack_libc.dll";
-      if (HMODULE mod = LoadLibraryW(candidate.c_str())) {
-        return mod;
-      }
-    }
+      nullptr, exe_path, capacity);
+  if (written == 0 || written >= capacity) {
+    return nullptr;
   }
-  return LoadLibraryW(L"velopack_libc.dll");
+  std::wstring dir(exe_path, written);
+  const auto sep = dir.find_last_of(L"\\/");
+  if (sep == std::wstring::npos) {
+    return nullptr;
+  }
+  dir.resize(sep + 1);
+  const std::wstring candidate = dir + L"velopack_libc.dll";
+  return LoadLibraryExW(candidate.c_str(), nullptr,
+                        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+                            LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 }
 
 struct DistributorAutoStartupHook {

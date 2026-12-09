@@ -57,23 +57,21 @@ void main() {
       },
     );
 
-    test(
-      'inspects manifest and checks local FileSource feed through real velopack_libc',
-      () async {
-        final tempDir = await Directory.systemTemp.createTemp(
-          'distributor_flutter_test_',
-        );
-        addTearDown(() => tempDir.delete(recursive: true));
+    test('inspects manifest and checks local FileSource feed through real velopack_libc', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'distributor_flutter_test_',
+      );
+      addTearDown(() => tempDir.delete(recursive: true));
 
-        final appDir = Directory('${tempDir.path}/app')..createSync();
-        final packagesDir = Directory('${tempDir.path}/packages')..createSync();
-        final feedDir = Directory('${tempDir.path}/feed')..createSync();
-        final updateBin = File('${tempDir.path}/UpdateNix')..createSync();
-        final osName = Platform.isWindows
-            ? 'win'
-            : (Platform.isMacOS ? 'osx' : 'linux');
-        final manifest = File('${appDir.path}/sq.version')
-          ..writeAsStringSync('''<?xml version="1.0" encoding="utf-8"?>
+      final appDir = Directory('${tempDir.path}/app')..createSync();
+      final packagesDir = Directory('${tempDir.path}/packages')..createSync();
+      final feedDir = Directory('${tempDir.path}/feed')..createSync();
+      final updateBin = File('${tempDir.path}/UpdateNix')..createSync();
+      final osName = Platform.isWindows
+          ? 'win'
+          : (Platform.isMacOS ? 'osx' : 'linux');
+      final manifest = File('${appDir.path}/sq.version')
+        ..writeAsStringSync('''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
   <metadata>
     <id>SampleApp</id>
@@ -86,93 +84,88 @@ void main() {
   </metadata>
 </package>''');
 
-        final locator = VelopackLocatorConfig(
-          rootAppDir: appDir.path,
-          updateExePath: updateBin.path,
-          packagesDir: packagesDir.path,
-          manifestPath: manifest.path,
-          currentBinaryDir: appDir.path,
-          isPortable: true,
-        );
+      final locator = VelopackLocatorConfig(
+        rootAppDir: appDir.path,
+        updateExePath: updateBin.path,
+        packagesDir: packagesDir.path,
+        manifestPath: manifest.path,
+        currentBinaryDir: appDir.path,
+        isPortable: true,
+      );
 
-        final feedFile = File('${feedDir.path}/releases.$osName.json');
-        feedFile.writeAsStringSync(jsonEncode({'Assets': <Object>[]}));
+      final feedFile = File('${feedDir.path}/releases.$osName.json');
+      feedFile.writeAsStringSync(jsonEncode({'Assets': <Object>[]}));
 
-        final client = VelopackClient(
-          source: VelopackFileSource(path: feedDir.path),
-          locator: locator,
-        );
+      final client = VelopackClient(
+        source: VelopackFileSource(path: feedDir.path),
+        locator: locator,
+      );
 
-        final status = await client.inspect();
-        expect(status.isSupported, isTrue);
-        expect(status.isInstalled, isTrue);
-        expect(status.appId, 'SampleApp');
-        expect(status.currentVersion, '1.0.0');
-        expect(status.isPortable, isTrue);
-        expect(status.pendingRestartAsset, isNull);
+      final status = await client.inspect();
+      expect(status.isSupported, isTrue);
+      expect(status.isInstalled, isTrue);
+      expect(status.appId, 'SampleApp');
+      expect(status.currentVersion, '1.0.0');
+      expect(status.isPortable, isTrue);
+      expect(status.pendingRestartAsset, isNull);
 
-        final emptyCheck = await client.checkForUpdates();
-        expect(emptyCheck.status, VelopackUpdateCheckStatus.remoteIsEmpty);
-        expect(emptyCheck.updateInfo, isNull);
+      final emptyCheck = await client.checkForUpdates();
+      expect(emptyCheck.status, VelopackUpdateCheckStatus.remoteIsEmpty);
+      expect(emptyCheck.updateInfo, isNull);
 
-        feedFile.writeAsStringSync(
-          jsonEncode({
-            'Assets': [
-              {
-                'PackageId': 'SampleApp',
-                'Version': '1.0.1',
-                'Type': 'Full',
-                'FileName': 'SampleApp-1.0.1-$osName-full.nupkg',
-                'SHA1': '0000000000000000000000000000000000000000',
-                'SHA256':
-                    '0000000000000000000000000000000000000000000000000000000000000000',
-                'Size': 4096,
-                'NotesMarkdown': 'Bug fixes',
-                'NotesHTML': '<p>Bug fixes</p>',
-              },
-            ],
-          }),
-        );
-
-        final availableCheck = await client.checkForUpdates();
-        expect(
-          availableCheck.status,
-          VelopackUpdateCheckStatus.updateAvailable,
-        );
-        expect(availableCheck.updateInfo, isNotNull);
-        expect(
-          availableCheck.updateInfo!.targetFullRelease.packageId,
-          'SampleApp',
-        );
-        expect(availableCheck.updateInfo!.targetFullRelease.version, '1.0.1');
-        expect(availableCheck.updateInfo!.targetFullRelease.size, 4096);
-        expect(
-          availableCheck.updateInfo!.targetFullRelease.notesMarkdown,
-          'Bug fixes',
-        );
-
-        final unsendablePort = ReceivePort();
-        addTearDown(unsendablePort.close);
-        final unsendableFuture = Completer<void>().future;
-        final observed = <int>[];
-        await expectLater(
-          () => client.downloadUpdates(
-            availableCheck.updateInfo!,
-            onProgress: (p) {
-              unsendablePort.hashCode;
-              unsendableFuture.hashCode;
-              observed.add(p);
+      feedFile.writeAsStringSync(
+        jsonEncode({
+          'Assets': [
+            {
+              'PackageId': 'SampleApp',
+              'Version': '1.0.1',
+              'Type': 'Full',
+              'FileName': 'SampleApp-1.0.1-$osName-full.nupkg',
+              'SHA1': '0000000000000000000000000000000000000000',
+              'SHA256': '0000000000000000000000000000000000000000000000000000000000000000',
+              'Size': 4096,
+              'NotesMarkdown': 'Bug fixes',
+              'NotesHTML': '<p>Bug fixes</p>',
             },
+          ],
+        }),
+      );
+
+      final availableCheck = await client.checkForUpdates();
+      expect(availableCheck.status, VelopackUpdateCheckStatus.updateAvailable);
+      expect(availableCheck.updateInfo, isNotNull);
+      expect(
+        availableCheck.updateInfo!.targetFullRelease.packageId,
+        'SampleApp',
+      );
+      expect(availableCheck.updateInfo!.targetFullRelease.version, '1.0.1');
+      expect(availableCheck.updateInfo!.targetFullRelease.size, 4096);
+      expect(
+        availableCheck.updateInfo!.targetFullRelease.notesMarkdown,
+        'Bug fixes',
+      );
+
+      final unsendablePort = ReceivePort();
+      addTearDown(unsendablePort.close);
+      final unsendableFuture = Completer<void>().future;
+      final observed = <int>[];
+      await expectLater(
+        () => client.downloadUpdates(
+          availableCheck.updateInfo!,
+          onProgress: (p) {
+            unsendablePort.hashCode;
+            unsendableFuture.hashCode;
+            observed.add(p);
+          },
+        ),
+        throwsA(
+          isA<VelopackException>().having(
+            (e) => e.message,
+            'message',
+            isNot(contains('Illegal argument in isolate message')),
           ),
-          throwsA(
-            isA<VelopackException>().having(
-              (e) => e.message,
-              'message',
-              isNot(contains('Illegal argument in isolate message')),
-            ),
-          ),
-        );
-      },
-    );
+        ),
+      );
+    });
   });
 }

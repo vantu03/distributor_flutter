@@ -37,7 +37,9 @@ add_library(distributor_flutter_startup OBJECT
 apply_standard_settings(distributor_flutter_startup)
 target_compile_features(distributor_flutter_startup PRIVATE cxx_std_17)
 target_compile_definitions(distributor_flutter_startup PRIVATE NOMINMAX)
-target_link_libraries(${PLUGIN_NAME} INTERFACE distributor_flutter_startup)
+# Put the constructor object into the runner's executable. An object library
+# in INTERFACE_LINK_LIBRARIES alone propagates only its usage requirements.
+target_sources(${PLUGIN_NAME} INTERFACE $<TARGET_OBJECTS:distributor_flutter_startup>)
 
 set(distributor_flutter_bundled_libraries
   ""

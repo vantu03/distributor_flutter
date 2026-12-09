@@ -2,5 +2,13 @@
   "version": "1.2.161",
   "archive": "velopack_libc_1.2.161.zip",
   "url": "https://github.com/velopack/velopack/releases/download/1.2.161/velopack_libc_1.2.161.zip",
-  "sha256": "31de8f2cf05a47bd5328a9f98b0c41aec1582156f6075f1058b26941f7f17c20"
+  "sha256": "31de8f2cf05a47bd5328a9f98b0c41aec1582156f6075f1058b26941f7f17c20",
+  "binarySha256": {
+    "velopack_libc_linux_arm64_gnu.so": "25f89821e53adea725034b38449ccc3d90c856f435c51bdfef14aef9b4977934",
+    "velopack_libc_linux_x64_gnu.so": "1cbc9146942df787642d2e3ea7ef01bea0a652e3163cdb4fb494b369bd79d8d8",
+    "velopack_libc_osx.dylib": "3693ee16d1a454f964820f6fd0437210bf3d6da3c95de825a82f82d47e516c9b",
+    "velopack_libc_win_arm64_msvc.dll": "14ec85151ba5aae524aaccdaba51b8481c5c1c90c8ad11080884deb590d0060e",
+    "velopack_libc_win_x64_msvc.dll": "3387c5f362501374b2f2d942466c3ec565ac573ec24e3d6e7679c0b8e7828b12",
+    "velopack_libc_win_x86_msvc.dll": "d819a306fe6051076e1d2888331ea1b3fc89b72cde517cc284928a9891e5c292"
+  }
 }

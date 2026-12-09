@@ -1,18 +1,25 @@
 name: distributor_flutter
 description: >-
-  Flutter desktop distribution and auto-update plugin powered by the official
-  Velopack C API (velopack_libc) via Dart FFI (ffigen) and Dart Native Assets.
-version: 0.3.0
-publish_to: none
+  Velopack auto-updates for Flutter desktop apps on Windows, macOS, and Linux,
+  with a bundled native library and support for GitHub, HTTP, and local feeds.
+version: 0.3.1
+homepage: https://github.com/vantu03/distributor_flutter
+repository: https://github.com/vantu03/distributor_flutter
+issue_tracker: https://github.com/vantu03/distributor_flutter/issues
+topics:
+  - auto-update
+  - desktop
+  - ffi
+  - velopack
 
 environment:
   sdk: ^3.14.0
-  flutter: ">=3.29.0"
+  flutter: ">=3.50.1"
 
 dependencies:
   flutter:
     sdk: flutter
-  archive: ^3.6.1
+  archive: '>=3.6.1 <5.0.0'
   code_assets: ^2.2.0
   crypto: ^3.0.8
   ffi: ^2.2.0

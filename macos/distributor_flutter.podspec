@@ -1,10 +1,10 @@
 Pod::Spec.new do |s|
   s.name             = 'distributor_flutter'
-  s.version          = '0.3.0'
+  s.version          = '0.3.1'
   s.summary          = 'Flutter desktop distribution and auto-update plugin powered by official Velopack C API.'
   s.homepage         = 'https://github.com/vantu03/distributor_flutter'
-  s.license          = { :type => 'MIT' }
-  s.author           = { 'MiniCut' => 'noreply@example.invalid' }
+  s.license          = { :type => 'MIT', :file => '../LICENSE' }
+  s.author           = 'Van Tu'
   s.source           = { :path => '.' }
   s.source_files     = 'distributor_flutter/Sources/distributor_flutter/**/*', 'distributor_flutter/Sources/distributor_flutter_startup/**/*'
   s.public_header_files = 'distributor_flutter/Sources/distributor_flutter_startup/include/distributor_flutter_startup.h'

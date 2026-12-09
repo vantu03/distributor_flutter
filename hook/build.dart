@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+// Copyright (c) 2026 Van Tu
+// SPDX-License-Identifier: MIT
 
 import 'package:archive/archive.dart';
 import 'package:code_assets/code_assets.dart';
@@ -30,7 +32,7 @@ Future<void> main(List<String> args) async {
     if (!metaFile.existsSync()) {
       throw StateError(
         'Missing VELOPACK_SDK.json at ${metaFile.path}. '
-        'Ensure distributor_flutter is checked out with its repository root intact.',
+        'Reinstall distributor_flutter from a complete package.',
       );
     }
     output.dependencies.add(metaFile.uri);
@@ -41,7 +43,7 @@ Future<void> main(List<String> args) async {
     final url = meta['url'] as String;
     final expectedSha256 = (meta['sha256'] as String).toLowerCase();
 
-    final sdkDir = _resolveSdkCacheDir(
+    final cache = _resolveSdkCache(
       version: version,
       userDefines: input.userDefines,
       sharedOutputDir: input.outputDirectoryShared,
@@ -52,21 +54,35 @@ Future<void> main(List<String> args) async {
       code.targetArchitecture,
     );
 
-    final upstreamLib = File(p.join(sdkDir.path, sourceRelativePath));
-    if (!upstreamLib.existsSync()) {
+    final binaryName = p.basename(sourceRelativePath);
+    final binaryHashes = meta['binarySha256'] as Map<String, Object?>;
+    final expectedBinaryHash = binaryHashes[binaryName] as String?;
+    if (expectedBinaryHash == null) {
+      throw StateError('No pinned SHA-256 for Velopack binary $binaryName.');
+    }
+
+    final upstreamLib = File(p.join(cache.directory.path, sourceRelativePath));
+    if (!await _hasExpectedHash(upstreamLib, expectedBinaryHash)) {
+      if (cache.isOverride) {
+        throw StateError(
+          'Velopack C SDK $version override is missing or has an invalid '
+          'SHA-256 for ${upstreamLib.path}. Extract the SDK pinned in '
+          'VELOPACK_SDK.json into the override directory.',
+        );
+      }
       await _downloadAndExtractSdk(
         url: url,
         expectedSha256: expectedSha256,
-        sdkDir: sdkDir,
+        sdkDir: cache.directory,
       );
+      if (!await _hasExpectedHash(upstreamLib, expectedBinaryHash)) {
+        throw StateError(
+          'Velopack C SDK $version archive did not provide the expected '
+          'binary $binaryName with its pinned SHA-256.',
+        );
+      }
     }
-
-    if (!upstreamLib.existsSync()) {
-      throw StateError(
-        'Velopack C SDK $version is missing expected binary '
-        '${upstreamLib.path} for $targetOS/${code.targetArchitecture}.',
-      );
-    }
+    output.dependencies.add(upstreamLib.uri);
 
     final stageDir = Directory.fromUri(input.outputDirectory.resolve('staged/'))
       ..createSync(recursive: true);
@@ -106,38 +122,53 @@ Future<void> main(List<String> args) async {
   });
 }
 
-Directory _resolveSdkCacheDir({
+Future<bool> _hasExpectedHash(File file, String expected) async {
+  if (!await file.exists()) return false;
+  final hash = await sha256.bind(file.openRead()).first;
+  return hash.toString() == expected;
+}
+
+({Directory directory, bool isOverride}) _resolveSdkCache({
   required String version,
   required HookInputUserDefines userDefines,
   required Uri sharedOutputDir,
 }) {
-  final defined = userDefines['sdk_dir'];
-  if (defined is String && defined.trim().isNotEmpty) {
-    return Directory(defined.trim());
+  final defined = userDefines.path('sdk_dir');
+  if (defined != null) {
+    return (directory: Directory.fromUri(defined), isOverride: true);
   }
 
   final envDir = Platform.environment['VELOPACK_SDK_DIR']?.trim();
   if (envDir != null && envDir.isNotEmpty) {
-    return Directory(envDir);
+    return (directory: Directory(envDir), isOverride: true);
   }
 
   if (Platform.isWindows) {
     final localAppData = Platform.environment['LOCALAPPDATA']?.trim();
     if (localAppData != null && localAppData.isNotEmpty) {
-      return Directory(
-        p.join(localAppData, 'distributor_flutter', 'sdk', version),
+      return (
+        directory: Directory(
+          p.join(localAppData, 'distributor_flutter', 'sdk', version),
+        ),
+        isOverride: false,
       );
     }
   } else {
     final home = Platform.environment['HOME']?.trim();
     if (home != null && home.isNotEmpty) {
-      return Directory(
-        p.join(home, '.cache', 'distributor_flutter', 'sdk', version),
+      return (
+        directory: Directory(
+          p.join(home, '.cache', 'distributor_flutter', 'sdk', version),
+        ),
+        isOverride: false,
       );
     }
   }
 
-  return Directory.fromUri(sharedOutputDir.resolve('sdk/$version/'));
+  return (
+    directory: Directory.fromUri(sharedOutputDir.resolve('sdk/$version/')),
+    isOverride: false,
+  );
 }
 
 ({String sourceRelativePath, String stagedFileName}) _selectTargetBinary(
@@ -189,7 +220,9 @@ Future<void> _downloadAndExtractSdk({
   required Directory sdkDir,
 }) async {
   sdkDir.createSync(recursive: true);
-  final client = HttpClient();
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 30)
+    ..findProxy = HttpClient.findProxyFromEnvironment;
   try {
     final uri = Uri.parse(url);
     final request = await client.getUrl(uri);
@@ -202,13 +235,13 @@ Future<void> _downloadAndExtractSdk({
       throw HttpException(
         'Failed to download Velopack C SDK from $url '
         '(HTTP ${response.statusCode}). '
-        'For offline builds, set VELOPACK_SDK_DIR or hooks.user_defines.distributor_flutter.sdk_dir.',
+        'For offline builds, set hooks.user_defines.distributor_flutter.sdk_dir.',
         uri: uri,
       );
     }
 
     final bytesBuilder = BytesBuilder(copy: false);
-    await for (final chunk in response) {
+    await for (final chunk in response.timeout(const Duration(minutes: 1))) {
       bytesBuilder.add(chunk);
     }
     final zipBytes = bytesBuilder.takeBytes();
@@ -225,17 +258,28 @@ Future<void> _downloadAndExtractSdk({
     final archive = ZipDecoder().decodeBytes(zipBytes);
     for (final entry in archive) {
       if (!entry.isFile) continue;
-      final normalized = entry.name.replaceAll('\\', '/');
-      if (!normalized.startsWith('lib/') &&
-          !normalized.startsWith('include/')) {
+      final parts = entry.name.replaceAll('\\', '/').split('/');
+      if (parts.length != 2 ||
+          (parts.first != 'lib' && parts.first != 'include')) {
         continue;
       }
-      final outPath = p.join(sdkDir.path, normalized);
+      if (!RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(parts.last) ||
+          parts.last == '.' ||
+          parts.last == '..' ||
+          entry.isSymbolicLink) {
+        throw StateError('Invalid path in Velopack SDK archive: ${entry.name}');
+      }
+      final outPath = p.join(sdkDir.path, parts.first, parts.last);
       final outFile = File(outPath);
       outFile.parent.createSync(recursive: true);
       final tmpFile = File('$outPath.tmp.$pid');
-      tmpFile.writeAsBytesSync(entry.content as List<int>, flush: true);
-      tmpFile.renameSync(outPath);
+      try {
+        final List<int> content = entry.content;
+        tmpFile.writeAsBytesSync(content, flush: true);
+        tmpFile.renameSync(outPath);
+      } finally {
+        if (tmpFile.existsSync()) tmpFile.deleteSync();
+      }
     }
   } finally {
     client.close(force: true);
