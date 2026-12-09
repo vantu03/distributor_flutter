@@ -1,65 +1,77 @@
-name: Verify distributor_flutter
+name: Verify
 
-# Manual-only cross-platform verification workflow.
 on:
+  push:
+    branches: ['**']
+  pull_request:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch, tag, or commit SHA to verify
-        type: string
-        default: ""
-      flutter_version:
-        description: Flutter SDK version
-        type: string
-        default: "3.50.1"
+  workflow_call:
 
 permissions:
   contents: read
 
+env:
+  FLUTTER_VERSION: '3.50.1'
+
 jobs:
-  verify:
-    name: Verify ${{ matrix.target }}
+  quality:
+    name: Analyze and validate the pub archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+      - run: flutter pub publish --dry-run
+
+  native:
+    name: Native tests and bundle (${{ matrix.platform }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: linux-x64
-            runner: ubuntu-24.04
-            arch: x64
-          - target: linux-arm64
-            runner: ubuntu-24.04-arm
-            arch: arm64
-          - target: windows-x64
-            runner: windows-2025
-            arch: x64
-          - target: windows-arm64
-            runner: windows-11-arm
-            arch: arm64
-          - target: macos-arm64
-            runner: macos-15
-            arch: arm64
-          - target: macos-x64
-            runner: macos-15-intel
-            arch: x64
+          - {platform: linux, runner: ubuntu-24.04, arch: x64}
+          - {platform: linux, runner: ubuntu-24.04-arm, arch: arm64}
+          - {platform: windows, runner: windows-2025, arch: x64}
+          - {platform: windows, runner: windows-11-arm, arch: arm64}
+          - {platform: macos, runner: macos-15-intel, arch: x64}
+          - {platform: macos, runner: macos-15, arch: arm64}
     steps:
-      - name: Checkout distributor_flutter
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
-
-      - name: Setup Flutter & Dart SDK
-        uses: subosito/flutter-action@v2
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          flutter-version: ${{ inputs.flutter_version }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           architecture: ${{ matrix.arch }}
           cache: true
-
-      - name: Analyze and test distributor_flutter (FFI + hook/build.dart)
+      - name: Install Linux desktop prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+      - name: Exercise the native SDK and update feed
+        run: flutter test --reporter=expanded
+      - name: Build an independent Flutter desktop consumer
         shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
-          flutter pub get
-          flutter analyze
-          flutter test --reporter=expanded
+          flutter create --platforms="$PLATFORM" --project-name distributor_smoke --no-pub "$RUNNER_TEMP/distributor_smoke"
+          cp example/main.dart "$RUNNER_TEMP/distributor_smoke/lib/main.dart"
+          dependency=$(python -c 'import json; from pathlib import Path; print(json.dumps({"path": Path.cwd().as_posix()}))')
+          cd "$RUNNER_TEMP/distributor_smoke"
+          flutter pub add "distributor_flutter:$dependency"
+          flutter build "$PLATFORM" --debug --no-pub

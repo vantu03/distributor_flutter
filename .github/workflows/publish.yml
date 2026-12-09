@@ -1,0 +1,79 @@
+name: Publish to pub.dev
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pub-dev-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate-release:
+    name: Validate the release tag
+    if: github.repository == 'vantu03/distributor_flutter' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the tagged commit is on main
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - name: Verify the version is eligible for automated publishing
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          from urllib.error import HTTPError
+          from urllib.request import urlopen
+
+          pubspec = Path('pubspec.yaml').read_text(encoding='utf-8')
+          version = re.search(r'^version:[ \t]*([0-9][0-9A-Za-z.+-]*)[ \t]*$', pubspec, re.M)
+          if version is None or os.environ['GITHUB_REF_NAME'] != f'v{version[1]}':
+              raise SystemExit('The tag must match v<version> in pubspec.yaml.')
+
+          try:
+              with urlopen('https://pub.dev/api/packages/distributor_flutter', timeout=30) as response:
+                  published = json.load(response)['versions']
+          except HTTPError as error:
+              if error.code == 404:
+                  raise SystemExit('Publish the first version manually before enabling OIDC.') from error
+              raise
+
+          if any(release['version'] == version[1] for release in published):
+              raise SystemExit(f'distributor_flutter {version[1]} is already published.')
+          PY
+
+  verify:
+    needs: validate-release
+    uses: ./.github/workflows/verify.yml
+
+  publish:
+    needs: [validate-release, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # setup-dart exchanges the GitHub OIDC token for a pub.dev credential.
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: '3.14.0'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter pub publish --force
